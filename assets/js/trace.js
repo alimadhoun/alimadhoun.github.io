@@ -321,7 +321,7 @@
 
     // Audio
     if (loudest > 0.0005) area(live, sound, soundBottom, TRACK.audio);
-    else text(g, mixer.state === 'unavailable' ? 'No Web Audio in this browser' : 'Silent until you press play', 6, soundBottom - LANE / 2 + 4);
+    else text(g, mixer.state === 'unavailable' ? 'No sound in this browser' : 'Silent until you press play', 6, soundBottom - LANE / 2 + 4);
 
     if (livePick.x !== null && ring.head) {
       const time = end - ((width - livePick.x) / width) * SPAN;

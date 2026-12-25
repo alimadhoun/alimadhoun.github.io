@@ -392,15 +392,40 @@
     return loop;
   }
 
+  /**
+   * Holds on to every node this context makes, until the caller lets go of the list.
+   *
+   * Without this, Safari can crash the whole page. It throws away nodes that have finished playing
+   * while the music is still being rendered, and one thread can then delete a setting that another
+   * is about to use. Seen with iOS 27.2.1 and macOS 27.3.1. A node that's on the list stays.
+   */
+  function keepNodes(ctx) {
+    const kept = [];
+    for (const name in ctx) {
+      if (!name.startsWith('create')) continue;
+      const make = ctx[name];
+      ctx[name] = (...args) => {
+        const made = make.apply(ctx, args);
+        kept.push(made);
+        return made;
+      };
+    }
+    return kept;
+  }
+
   const rendered = new Map();
 
   function render(index, rate = RATE) {
     const key = index + '@' + rate;
     if (!rendered.has(key)) {
       const ctx = new OfflineAudioContext(2, Math.ceil((LENGTH + TAIL) * rate), rate);
+      const kept = keepNodes(ctx);
       const out = gainNode(ctx, TRACKS[index].level, ctx.destination);
       PARTS[index](ctx, out);
-      rendered.set(key, ctx.startRendering().then((long) => fold(long, rate)));
+      rendered.set(key, ctx.startRendering().then((long) => {
+        kept.length = 0;
+        return fold(long, rate);
+      }));
     }
     return rendered.get(key);
   }

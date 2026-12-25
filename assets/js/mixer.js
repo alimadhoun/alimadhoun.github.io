@@ -13,8 +13,32 @@
   const QUIET = -86;     // the level drawn as empty, in dB
   const LOUD = -22;      // the level drawn as full, in dB
 
+  /*
+   * Making the music is the hardest thing this page asks of a browser. If one crashes on it, Safari
+   * reloads the page, which would crash it again, until Safari gives up. So there's a note for as
+   * long as the music is being made. If a new load finds one, the page does without the music.
+   */
+  const NOTE = 'making-music';
+
+  function note(making) {
+    try {
+      if (making) sessionStorage.setItem(NOTE, 'yes');
+      else sessionStorage.removeItem(NOTE);
+    } catch { /* Storage can be blocked. The page works without it. */ }
+  }
+
+  function crashedLastTime() {
+    try {
+      const found = sessionStorage.getItem(NOTE) !== null;
+      sessionStorage.removeItem(NOTE);
+      return found;
+    } catch {
+      return false;
+    }
+  }
+
   const Context = window.AudioContext || window.webkitAudioContext;
-  const supported = Boolean(Context && window.OfflineAudioContext);
+  const supported = Boolean(Context && window.OfflineAudioContext) && !crashedLastTime();
 
   const tracks = TRACKS.map(({ id, name, part }) => ({ id, name, part, volume: transport.DEFAULT_VOLUME, mute: false, solo: false }));
   const listeners = new Map();
@@ -42,6 +66,7 @@
   function change(next) {
     if (state === next) return;
     state = next;
+    if (state === 'unavailable') note(false);
     emit('state', state);
   }
 
@@ -50,6 +75,7 @@
   const announced = new Set();
 
   function stem(index) {
+    if (!announced.has(index)) note(true);
     return music.render(index).then((buffer) => {
       if (!announced.has(index)) {
         announced.add(index);
@@ -63,6 +89,7 @@
   function load() {
     loading = loading || Promise.all(TRACKS.map((_, i) => stem(i))).then((all) => {
       buffers = all;
+      note(false);
       emit('ready');
       return all;
     });
@@ -353,7 +380,11 @@
     },
   };
 
+  // Leaving or reloading the page while the music is being made isn't a crash.
+  addEventListener('pagehide', () => note(false));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause();
+    if (!document.hidden) return;
+    note(false);
+    pause();
   });
 })((window.Studio = window.Studio || {}));
